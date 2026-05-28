@@ -1,0 +1,25 @@
+# EasyMeas — Python 3.12 dependencies
+# 版本鎖定避免 breaking change;升級前請先在 venv 內測試
+
+# 儀器 I/O
+pyvisa==1.14.1
+pyvisa-py==0.7.2
+
+# GUI
+PyQt5==5.15.10
+pyqtgraph==0.13.7
+
+# 資料處理
+pandas==2.2.2
+numpy==1.26.4
+
+# Recipe / 設定
+PyYAML==6.0.1
+pydantic==2.7.1
+
+# 輸出
+openpyxl==3.1.5
+matplotlib==3.8.4
+
+# 開發 / 測試
+pytest==8.2.0

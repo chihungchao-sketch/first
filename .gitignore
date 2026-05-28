@@ -1,0 +1,28 @@
+# Python venv
+easymeas-env/
+*.pyc
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+desktop.ini
+*.lnk
+
+# Qt i18n compiled
+*.qm
+
+# 量測資料 (預設不入 git,放 ~/EasyMeas/workspaces/)
+workspaces/
+*.csv
+*.xlsx
+!docs/**/*.xlsx
+
+# 暫存
+*.log
+*.tmp
