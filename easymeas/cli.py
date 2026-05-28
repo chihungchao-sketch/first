@@ -47,6 +47,12 @@ def cmd_list_drivers(args: argparse.Namespace) -> None:
         print(f"  {d}")
 
 
+def cmd_gui(args: argparse.Namespace) -> None:
+    """啟動 PyQt5 GUI。"""
+    from .ui.app import run_app
+    raise SystemExit(run_app(language=args.language))
+
+
 def cmd_sweep(args: argparse.Namespace) -> None:
     if args.driver not in list_drivers():
         print(f"錯誤:未知 driver '{args.driver}'。已註冊: {list_drivers()}",
@@ -116,6 +122,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_sw.add_argument("-o", "--output", default="sweep_result.csv",
                       help="CSV 輸出路徑")
     p_sw.set_defaults(func=cmd_sweep)
+
+    p_gui = sub.add_parser("gui", help="啟動 GUI")
+    p_gui.add_argument(
+        "--language", default="zh_TW", choices=["zh_TW", "en"],
+        help="UI 介面語言",
+    )
+    p_gui.set_defaults(func=cmd_gui)
 
     return p
 

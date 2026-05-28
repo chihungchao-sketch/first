@@ -121,3 +121,44 @@ def test_result_to_csv(tmp_path):
     assert "# recipe_id: test.csv" in text
     assert "SMU1.V" in text
     drv.disconnect()
+
+
+# === Phase 2: on_point callback (即時 streaming) ===
+
+
+def test_mock_on_point_callback_emits_each_point():
+    drv = create_driver("MOCK")
+    drv.connect("MOCK::FAKE")
+    gate = SmuChannel(channel_id="SMU1")
+    drain = SmuChannel(channel_id="SMU2")
+    sweep = SweepSetup(channel=gate, start=0.0, stop=2.0, points=5)
+    constants = [SpotSetup(channel=drain, value=0.1)]
+
+    points: list[tuple[int, dict]] = []
+    drv.run_sweep(sweep, constants=constants,
+                  on_point=lambda i, row: points.append((i, row)))
+
+    assert len(points) == 5
+    assert points[0][0] == 0
+    assert points[-1][0] == 4
+    assert "SMU1.V" in points[0][1]
+    assert "SMU2.I" in points[0][1]
+    assert points[-1][1]["SMU1.V"] == pytest.approx(2.0)
+    drv.disconnect()
+
+
+def test_executor_forwards_on_point():
+    drv = create_driver("MOCK")
+    drv.connect("MOCK::FAKE")
+    gate = SmuChannel(channel_id="SMU1")
+    drain = SmuChannel(channel_id="SMU2")
+    sweep = SweepSetup(channel=gate, start=0.0, stop=2.0, points=4)
+    received_indices: list[int] = []
+    result = run_sweep(
+        drv, sweep, constants=[SpotSetup(channel=drain, value=0.1)],
+        recipe_id="test.cb",
+        on_point=lambda i, row: received_indices.append(i),
+    )
+    assert received_indices == [0, 1, 2, 3]
+    assert len(result.raw_data) == 4
+    drv.disconnect()

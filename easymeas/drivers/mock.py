@@ -5,7 +5,8 @@
 """
 from __future__ import annotations
 
-from typing import Sequence
+import time
+from typing import Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -15,6 +16,7 @@ from .base import (
     InstrumentCapabilities,
     RawSweepData,
     SpotSetup,
+    SweepPointCallback,
     SweepSetup,
     register_driver,
 )
@@ -32,6 +34,8 @@ class MockInstrument(Instrument):
     def __init__(self) -> None:
         self._connected = False
         self._rng = np.random.default_rng(seed=42)
+        # GUI 啟動時可設為 0.05 模擬即時 sweep 體驗;CLI/test 預設 0
+        self.simulated_delay_per_point: float = 0.0
 
     def connect(self, resource: str) -> None:
         self._connected = True
@@ -65,6 +69,7 @@ class MockInstrument(Instrument):
         sweep: SweepSetup,
         constants: Sequence[SpotSetup] = (),
         measure_channels: Sequence[str] = (),
+        on_point: Optional[SweepPointCallback] = None,
     ) -> RawSweepData:
         if not self._connected:
             raise RuntimeError("MockInstrument 未連線,請先呼叫 connect()。")
@@ -77,32 +82,42 @@ class MockInstrument(Instrument):
             xs = np.logspace(np.log10(lo), np.log10(sweep.stop), sweep.points)
 
         # 找出 Vds (drain 的固定 bias)
-        vds_value = 0.1  # default
+        vds_value = 0.1
         for c in constants:
             if self._is_drain(c.channel.channel_id):
                 vds_value = c.value
                 break
 
-        # 假設 sweep channel 是 gate
-        idsat = np.where(
-            xs > self.VTH,
-            self.BETA * (xs - self.VTH) ** 2 * (1.0 + self.LAMBDA * vds_value),
-            0.0,
-        )
-        # 加微量雜訊讓資料像真量測
-        idsat = idsat + self._rng.normal(0.0, 1e-7, size=idsat.shape)
+        # 逐點生成 (才能即時 callback)
+        rows: list[dict[str, float]] = []
+        for i in range(sweep.points):
+            x = float(xs[i])
 
-        df = pd.DataFrame({
-            f"{sweep.channel.channel_id}.V": xs,
-            f"{sweep.channel.channel_id}.I": self._rng.normal(0.0, 1e-12, size=len(xs)),  # gate leakage
-        })
-        for c in constants:
-            df[f"{c.channel.channel_id}.V"] = c.value
-            if self._is_drain(c.channel.channel_id):
-                df[f"{c.channel.channel_id}.I"] = idsat
+            # gate leakage (~0)
+            gate_i = float(self._rng.normal(0.0, 1e-12))
+
+            # drain current — 簡化 square-law MOSFET
+            if x > self.VTH:
+                id_drain = self.BETA * (x - self.VTH) ** 2 * (1.0 + self.LAMBDA * vds_value)
             else:
-                df[f"{c.channel.channel_id}.I"] = 0.0
+                id_drain = 0.0
+            id_drain += float(self._rng.normal(0.0, 1e-7))
 
+            row: dict[str, float] = {
+                f"{sweep.channel.channel_id}.V": x,
+                f"{sweep.channel.channel_id}.I": gate_i,
+            }
+            for c in constants:
+                row[f"{c.channel.channel_id}.V"] = float(c.value)
+                row[f"{c.channel.channel_id}.I"] = id_drain if self._is_drain(c.channel.channel_id) else 0.0
+            rows.append(row)
+
+            if on_point is not None:
+                on_point(i, row)
+            if self.simulated_delay_per_point > 0:
+                time.sleep(self.simulated_delay_per_point)
+
+        df = pd.DataFrame(rows)
         return RawSweepData(
             data=df,
             notes={"model": "MOCK MOSFET (simplified square-law)"},

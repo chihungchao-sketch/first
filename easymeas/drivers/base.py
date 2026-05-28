@@ -7,9 +7,15 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional, Sequence
+from typing import Any, Callable, Literal, Optional, Sequence
 
 import pandas as pd
+
+# === Sweep callback (給 driver 即時 streaming 用) ===
+
+SweepPointCallback = Callable[[int, dict], None]
+"""(point_index, row_dict) → None。
+row_dict 鍵格式為 '<channel_id>.V' / '<channel_id>.I'。"""
 
 
 # === 通用型別 ===
@@ -105,8 +111,15 @@ class Instrument(ABC):
         sweep: SweepSetup,
         constants: Sequence[SpotSetup] = (),
         measure_channels: Sequence[str] = (),
+        on_point: Optional[SweepPointCallback] = None,
     ) -> RawSweepData:
-        """執行 sweep,回傳原始資料。"""
+        """執行 sweep,回傳原始資料。
+
+        on_point: 可選 callback,sweep 過程中每量到一個點就 call 一次,
+                  讓 UI 可以即時繪圖。Driver 若不支援 partial streaming
+                  (例如 B1500A FLEX 的 XE 是 blocking),可忽略此參數,
+                  仍在最後一次性回 RawSweepData。
+        """
 
 
 # === Driver registry ===

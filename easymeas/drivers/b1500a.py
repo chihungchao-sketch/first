@@ -18,7 +18,7 @@ Phase 1 不在範圍:
 from __future__ import annotations
 
 import time
-from typing import Sequence
+from typing import Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -29,6 +29,7 @@ from .base import (
     InstrumentCapabilities,
     RawSweepData,
     SpotSetup,
+    SweepPointCallback,
     SweepSetup,
     register_driver,
 )
@@ -103,7 +104,10 @@ class B1500A(Instrument):
         sweep: SweepSetup,
         constants: Sequence[SpotSetup] = (),
         measure_channels: Sequence[str] = (),
+        on_point: Optional[SweepPointCallback] = None,
     ) -> RawSweepData:
+        # NOTE: FLEX 模式 XE 為 blocking,partial point streaming 暫不支援;
+        #       on_point 參數已接受但忽略 (Phase 4 Tracer 模式時再實作)。
         if self._inst is None:
             raise RuntimeError("B1500A 未連線,請先呼叫 connect()。")
 
