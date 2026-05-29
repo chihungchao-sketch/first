@@ -5,6 +5,7 @@ from typing import Optional
 
 from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtWidgets import (
+    QComboBox,
     QDoubleSpinBox,
     QGridLayout,
     QGroupBox,
@@ -17,12 +18,15 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from ...engine.recipe import Recipe, list_builtin_recipes
+
 
 class ClassicTestPanel(QGroupBox):
     """Classic Test IDVG 參數面板。"""
 
     run_requested = pyqtSignal(dict)
     stop_requested = pyqtSignal()
+    recipe_changed = pyqtSignal(str)  # recipe_id 或 '__manual__'
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -30,6 +34,16 @@ class ClassicTestPanel(QGroupBox):
 
         layout = QGridLayout(self)
         row = 0
+
+        # Recipe selector — Phase 3 polish
+        layout.addWidget(QLabel(self.tr("Recipe:")), row, 0)
+        self.recipe_combo = QComboBox()
+        self.recipe_combo.addItem(self.tr("(Manual)"), "__manual__")
+        for rid in list_builtin_recipes():
+            self.recipe_combo.addItem(rid, rid)
+        self.recipe_combo.currentIndexChanged.connect(self._on_recipe_combo_changed)
+        layout.addWidget(self.recipe_combo, row, 1, 1, 3)
+        row += 1
 
         # Channel mapping
         layout.addWidget(QLabel(self.tr("Gate channel:")), row, 0)
@@ -115,6 +129,24 @@ class ClassicTestPanel(QGroupBox):
             self.progress.setValue(current)
 
     # ------------------------------------------------------------------ slots
+
+    def _on_recipe_combo_changed(self, idx: int) -> None:
+        rid = self.recipe_combo.itemData(idx)
+        if isinstance(rid, str):
+            self.recipe_changed.emit(rid)
+
+    def load_recipe_params(self, recipe: Recipe) -> None:
+        """從 Recipe 物件填入面板參數欄位 (sweep / constants / compliance)。"""
+        ps = recipe.primary_sweep
+        self.vg_start.setValue(ps.start)
+        self.vg_stop.setValue(ps.stop)
+        self.points.setValue(ps.points)
+        if recipe.constants:
+            self.vd.setValue(recipe.constants[0].value)
+        if "gate" in recipe.channels:
+            self.gate_compliance.setValue(recipe.channels["gate"].compliance)
+        if "drain" in recipe.channels:
+            self.drain_compliance.setValue(recipe.channels["drain"].compliance)
 
     def _on_run(self) -> None:
         params = {

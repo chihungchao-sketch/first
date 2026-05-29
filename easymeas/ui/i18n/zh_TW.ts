@@ -32,6 +32,18 @@
         <translation>已斷線</translation>
     </message>
     <message>
+        <source>Manual mode</source>
+        <translation>手動模式</translation>
+    </message>
+    <message>
+        <source>Loaded recipe: {0}</source>
+        <translation>已載入 recipe:{0}</translation>
+    </message>
+    <message>
+        <source>Recipe load failed</source>
+        <translation>Recipe 載入失敗</translation>
+    </message>
+    <message>
         <source>No instrument</source>
         <translation>未連線儀器</translation>
     </message>
@@ -132,6 +144,14 @@
     <message>
         <source>Classic Test — IDVG</source>
         <translation>Classic Test — IDVG</translation>
+    </message>
+    <message>
+        <source>Recipe:</source>
+        <translation>Recipe:</translation>
+    </message>
+    <message>
+        <source>(Manual)</source>
+        <translation>(手動)</translation>
     </message>
     <message>
         <source>Gate channel:</source>

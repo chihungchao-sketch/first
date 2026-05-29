@@ -17,7 +17,8 @@ from PyQt5.QtWidgets import (
 )
 
 from ..drivers.base import Instrument, SmuChannel, SpotSetup, SweepSetup
-from ..engine.extraction import default_idvg_extractions
+from ..engine.extraction import default_idvg_extractions, run_extractions
+from ..engine.recipe import Recipe, load_recipe, rename_smu_to_role
 from .widgets.classic_test_panel import ClassicTestPanel
 from .widgets.instrument_panel import InstrumentPanel
 from .widgets.live_plot import LivePlot
@@ -64,6 +65,8 @@ class MainWindow(QMainWindow):
         # sweep 用到的 column 名稱,_on_sweep_finished 萃取時要用
         self._vgs_col: str = ""
         self._id_col: str = ""
+        # Phase 3 polish:選中的 recipe (None = 手動模式)
+        self._current_recipe: Optional[Recipe] = None
 
         # === Build UI ===
         central = QWidget()
@@ -107,6 +110,7 @@ class MainWindow(QMainWindow):
         self.instrument_panel.disconnected.connect(self._on_instrument_disconnected)
         self.test_panel.run_requested.connect(self._on_run_requested)
         self.test_panel.stop_requested.connect(self._on_stop_requested)
+        self.test_panel.recipe_changed.connect(self._on_recipe_changed)
 
     # -------------------------------------------------------------- slots
 
@@ -119,6 +123,25 @@ class MainWindow(QMainWindow):
         self._driver = None
         self.test_panel.setEnabled(False)
         self.statusBar().showMessage(self.tr("Disconnected"))
+
+    def _on_recipe_changed(self, recipe_id: str) -> None:
+        if recipe_id == "__manual__":
+            self._current_recipe = None
+            self.statusBar().showMessage(self.tr("Manual mode"))
+            return
+        try:
+            recipe = load_recipe(recipe_id)
+            self._current_recipe = recipe
+            self.test_panel.load_recipe_params(recipe)
+            display = (
+                recipe.display_name.get("zh_TW")
+                or recipe.display_name.get("en")
+                or recipe.recipe_id
+            )
+            self.statusBar().showMessage(self.tr("Loaded recipe: {0}").format(display))
+        except Exception as e:
+            self._current_recipe = None
+            QMessageBox.critical(self, self.tr("Recipe load failed"), str(e))
 
     def _on_run_requested(self, params: dict) -> None:
         if self._driver is None:
@@ -196,11 +219,22 @@ class MainWindow(QMainWindow):
 
         self.results_table.setRowCount(0)
 
-        # === 1) 自動萃取 (Phase 3:Vth / gm_max / SS / Ion-Ioff / Idsat) ===
+        # === 1) 自動萃取 ===
+        # Recipe 模式:用 recipe 內定義的 extraction list
+        # Manual 模式:用 default_idvg_extractions (Vth / gm / SS / Ion-Ioff / Idsat)
         try:
-            extracted = default_idvg_extractions(
-                result.raw_data, self._vgs_col, self._id_col
-            )
+            if self._current_recipe and self._current_recipe.extraction:
+                gate_id = self._vgs_col.replace(".V", "")
+                drain_id = self._id_col.replace(".I", "")
+                mapping = {"gate": gate_id, "drain": drain_id}
+                renamed = rename_smu_to_role(result.raw_data, mapping)
+                extracted = run_extractions(
+                    self._current_recipe.extraction, renamed
+                )
+            else:
+                extracted = default_idvg_extractions(
+                    result.raw_data, self._vgs_col, self._id_col
+                )
         except Exception:
             extracted = {}
 
