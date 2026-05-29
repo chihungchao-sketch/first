@@ -92,6 +92,7 @@ class InstrumentPanel(QGroupBox):
             self._driver.connect(resource)
             idn = self._driver.identify()
             self.idn_label.setText(idn)
+            self.idn_label.setStyleSheet("")
             self.connect_btn.setEnabled(False)
             self.disconnect_btn.setEnabled(True)
             self.driver_combo.setEnabled(False)
@@ -99,7 +100,17 @@ class InstrumentPanel(QGroupBox):
             self.scan_btn.setEnabled(False)
             self.connected.emit(self._driver, idn)
         except Exception as e:
+            # 對話框顯示完整訊息 (含排除步驟)
             QMessageBox.critical(self, self.tr("Connection failed"), str(e))
+            # IDN 區顯示簡短錯誤,讓 user 關掉對話框後仍看得到狀態
+            self.idn_label.setText(self.tr("⚠ 連線失敗 (詳見對話框)"))
+            self.idn_label.setStyleSheet("color: #b00; font-weight: bold;")
+            # 重置 driver 物件
+            try:
+                if self._driver is not None:
+                    self._driver.disconnect()
+            except Exception:
+                pass
             self._driver = None
 
     def _on_disconnect(self) -> None:
@@ -110,6 +121,7 @@ class InstrumentPanel(QGroupBox):
                 pass
             self._driver = None
         self.idn_label.setText(self.tr("(not connected)"))
+        self.idn_label.setStyleSheet("")
         self.connect_btn.setEnabled(True)
         self.disconnect_btn.setEnabled(False)
         self.driver_combo.setEnabled(True)

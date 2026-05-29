@@ -47,12 +47,70 @@ class B1500A(Instrument):
 
     def connect(self, resource: str) -> None:
         self._rm = pyvisa.ResourceManager()
-        self._inst = self._rm.open_resource(resource, timeout=30000)
-        self._inst.write_termination = "\n"
-        self._inst.read_termination = "\n"
-        self._inst.write("*RST")
-        self._inst.write("*CLS")
-        time.sleep(0.5)
+        try:
+            self._inst = self._rm.open_resource(resource, timeout=10000)
+            self._inst.write_termination = "\n"
+            self._inst.read_termination = "\n"
+            # 先驗 *IDN? 確認儀器真的在線 (cached resource 也可能 open 成功但讀不到)
+            idn = self._inst.query("*IDN?").strip()
+            if not idn:
+                raise RuntimeError("儀器無 *IDN? 回應")
+            self._inst.write("*RST")
+            self._inst.write("*CLS")
+            time.sleep(0.5)
+        except Exception as e:
+            # 清理已開的資源
+            try:
+                if self._inst is not None:
+                    self._inst.close()
+            except Exception:
+                pass
+            self._inst = None
+            try:
+                if self._rm is not None:
+                    self._rm.close()
+            except Exception:
+                pass
+            self._rm = None
+            raise self._friendly_error(resource, e) from e
+
+    @staticmethod
+    def _friendly_error(resource: str, e: Exception) -> RuntimeError:
+        """把 pyvisa 原始錯誤翻譯成中文友善訊息 + 排除步驟。"""
+        msg = str(e)
+        if "VI_ERROR_CONN_LOST" in msg or "VI_ERROR_NLISTENERS" in msg or "no response" in msg.lower():
+            return RuntimeError(
+                f"無法連線到 B1500A\n"
+                f"資源字串:{resource}\n\n"
+                f"請依序檢查:\n"
+                f"  1. 儀器電源已開,且開機自檢完成 (前面板燈號正常)\n"
+                f"  2. 連線線材已接好 (LAN / GPIB / USB)\n"
+                f"  3. 在「Keysight Connection Expert」內能 ping 到此資源\n"
+                f"  4. 沒有其他軟體 (EasyEXPERT 等) 正在佔用儀器\n\n"
+                f"原始錯誤:{e}"
+            )
+        if "VI_ERROR_RSRC_NFOUND" in msg or "Insufficient location" in msg:
+            return RuntimeError(
+                f"找不到儀器資源:{resource}\n\n"
+                f"這通常代表 VISA 內有舊的快取項目,但實機已不在。\n"
+                f"請開 Keysight Connection Expert 按 'Re-discover',\n"
+                f"或先把儀器開機,再回 EasyMeas 按「掃描」重新偵測。\n\n"
+                f"原始錯誤:{e}"
+            )
+        if "VI_ERROR_RSRC_BUSY" in msg or "in use" in msg.lower():
+            return RuntimeError(
+                f"資源被佔用:{resource}\n\n"
+                f"很可能是 EasyEXPERT 或其他控制軟體還連著此儀器,\n"
+                f"請先關掉那邊,或重啟 Keysight IO Libraries。\n\n"
+                f"原始錯誤:{e}"
+            )
+        if "VI_ERROR_TMO" in msg or "timeout" in msg.lower():
+            return RuntimeError(
+                f"連線逾時:{resource}\n\n"
+                f"儀器有回應但太慢。請確認儀器未在自檢中、未鎖在前面板選單。\n\n"
+                f"原始錯誤:{e}"
+            )
+        return RuntimeError(f"B1500A 連線失敗:{e}")
 
     def disconnect(self) -> None:
         if self._inst is not None:

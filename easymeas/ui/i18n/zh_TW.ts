@@ -138,6 +138,10 @@
         <source>Connection failed</source>
         <translation>連線失敗</translation>
     </message>
+    <message>
+        <source>⚠ 連線失敗 (詳見對話框)</source>
+        <translation>⚠ 連線失敗 (詳見對話框)</translation>
+    </message>
 </context>
 <context>
     <name>ClassicTestPanel</name>
