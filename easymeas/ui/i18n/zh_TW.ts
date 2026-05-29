@@ -16,6 +16,10 @@
         <translation>數值</translation>
     </message>
     <message>
+        <source>Unit</source>
+        <translation>單位</translation>
+    </message>
+    <message>
         <source>Ready</source>
         <translation>就緒</translation>
     </message>

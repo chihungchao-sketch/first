@@ -40,6 +40,7 @@ class InstrumentPanel(QGroupBox):
         layout.addWidget(QLabel(self.tr("Resource:")), 1, 0)
         self.resource_combo = QComboBox()
         self.resource_combo.setEditable(True)
+        self.resource_combo.setMinimumWidth(260)  # 避免 GPIB0::xx::INSTR 被截
         self.resource_combo.addItem("MOCK::FAKE")
         layout.addWidget(self.resource_combo, 1, 1)
 

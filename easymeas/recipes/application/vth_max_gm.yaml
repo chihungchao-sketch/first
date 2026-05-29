@@ -1,0 +1,50 @@
+schema_version: 1
+recipe_id: application.vth_max_gm
+inherits: classic.idvg_basic
+
+display_name:
+  zh_TW: Vth 萃取 (Max-gm 法) + IDVG 標配參數
+  en: Vth Extraction (Max-gm) + IDVG Standard Params
+
+description:
+  zh_TW: 在 IDVG sweep 後自動萃取 Vth (max-gm 法)、gm_max、SS、Idsat、Ion/Ioff。Raytrex 量測 SOP。
+  en: Run IDVG sweep then auto-extract Vth (max-gm), gm_max, SS, Idsat, Ion/Ioff. Raytrex SOP.
+
+extraction:
+  - name: Vth (max-gm)
+    method: vth_max_gm
+    inputs:
+      vgs: gate.V
+      id: drain.I
+    output_unit: V
+
+  - name: gm_max
+    method: gm_max
+    inputs:
+      vgs: gate.V
+      id: drain.I
+    output_unit: S
+
+  - name: SS
+    method: subthreshold_slope
+    inputs:
+      vgs: gate.V
+      id: drain.I
+    output_unit: mV/dec
+
+  - name: Ion/Ioff
+    method: ion_ioff
+    inputs:
+      id: drain.I
+    output_unit: ""
+
+  - name: Idsat
+    method: idsat_at_last_point
+    inputs:
+      id: drain.I
+    output_unit: A
+
+metadata:
+  author: Raytrex
+  category: application
+  tags: [mosfet, vth, gm, ss, idvg]

@@ -1,0 +1,46 @@
+schema_version: 1
+recipe_id: classic.idvg_basic
+
+display_name:
+  zh_TW: 基本 IDVG 量測
+  en: Basic IDVG Sweep
+
+description:
+  zh_TW: 掃描 Vgs,固定 Vds,量測 Id。MOSFET 基本特性化,不做參數萃取。
+  en: Sweep Vgs at a fixed Vds, measure Id. Basic MOSFET characterization, no extraction.
+
+required_capabilities:
+  smu_channels: 2
+  supports_linear_sweep: true
+
+channels:
+  gate:
+    role: gate
+    mode: V_force_I_measure
+    compliance: 0.1
+  drain:
+    role: drain
+    mode: V_force_I_measure
+    compliance: 0.1
+
+primary_sweep:
+  channel: gate
+  start: 0.0
+  stop: 5.0
+  points: 51
+  step_mode: linear
+
+constants:
+  - channel: drain
+    value: 0.1
+
+measure:
+  - drain.I
+  - gate.I
+
+extraction: []
+
+metadata:
+  author: Raytrex
+  category: classic
+  tags: [mosfet, idvg]

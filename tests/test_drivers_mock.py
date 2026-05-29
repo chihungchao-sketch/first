@@ -117,9 +117,12 @@ def test_result_to_csv(tmp_path):
     out = tmp_path / "result.csv"
     p = result.to_csv(out)
     assert p.exists()
-    text = p.read_text(encoding="utf-8")
+    # utf-8-sig 含 BOM,讀檔指定 utf-8-sig 才不會多吃進
+    text = p.read_text(encoding="utf-8-sig")
     assert "# recipe_id: test.csv" in text
     assert "SMU1.V" in text
+    # 確認 BOM 存在 (raw bytes 開頭)
+    assert p.read_bytes()[:3] == b"\xef\xbb\xbf"
     drv.disconnect()
 
 

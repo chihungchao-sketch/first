@@ -17,10 +17,37 @@ from PyQt5.QtWidgets import (
 )
 
 from ..drivers.base import Instrument, SmuChannel, SpotSetup, SweepSetup
+from ..engine.extraction import default_idvg_extractions
 from .widgets.classic_test_panel import ClassicTestPanel
 from .widgets.instrument_panel import InstrumentPanel
 from .widgets.live_plot import LivePlot
 from .worker import SweepWorker
+
+
+def _split_unit(label: str) -> tuple[str, str]:
+    """'Vth (max-gm) [V]' → ('Vth (max-gm)', 'V')"""
+    if label.endswith("]") and " [" in label:
+        name, unit = label.rsplit(" [", 1)
+        return name, unit[:-1]
+    return label, ""
+
+
+def _fmt_value(v) -> str:
+    """數值格式化:|v| < 0.01 或 > 1e5 用科學記號,否則 4 位小數。None → (n/a)。"""
+    if v is None:
+        return "(n/a)"
+    if isinstance(v, str):
+        return v
+    try:
+        fv = float(v)
+        if fv == 0:
+            return "0"
+        abs_v = abs(fv)
+        if abs_v < 0.01 or abs_v > 1e5:
+            return f"{fv:.4e}"
+        return f"{fv:.4f}"
+    except (TypeError, ValueError):
+        return str(v)
 
 
 class MainWindow(QMainWindow):
@@ -34,6 +61,9 @@ class MainWindow(QMainWindow):
         self._driver: Optional[Instrument] = None
         self._thread: Optional[QThread] = None
         self._worker: Optional[SweepWorker] = None
+        # sweep 用到的 column 名稱,_on_sweep_finished 萃取時要用
+        self._vgs_col: str = ""
+        self._id_col: str = ""
 
         # === Build UI ===
         central = QWidget()
@@ -48,17 +78,21 @@ class MainWindow(QMainWindow):
 
         self.live_plot = LivePlot()
 
-        self.results_table = QTableWidget(0, 2)
+        self.results_table = QTableWidget(0, 3)
         self.results_table.setHorizontalHeaderLabels(
-            [self.tr("Parameter"), self.tr("Value")]
+            [self.tr("Parameter"), self.tr("Value"), self.tr("Unit")]
         )
-        self.results_table.horizontalHeader().setStretchLastSection(True)
-        self.results_table.setMaximumHeight(160)
+        hdr = self.results_table.horizontalHeader()
+        hdr.setStretchLastSection(False)
+        hdr.setSectionResizeMode(0, hdr.Stretch)
+        hdr.resizeSection(1, 160)
+        hdr.resizeSection(2, 100)
+        self.results_table.setMinimumHeight(220)
 
         splitter = QSplitter(Qt.Vertical)
         splitter.addWidget(self.live_plot)
         splitter.addWidget(self.results_table)
-        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(0, 2)
         splitter.setStretchFactor(1, 1)
 
         outer = QVBoxLayout(central)
@@ -114,6 +148,10 @@ class MainWindow(QMainWindow):
         )
         constants = [SpotSetup(channel=drain, value=params["vd"])]
 
+        # 保留 column 名稱,_on_sweep_finished 萃取時需要
+        self._vgs_col = f"{gate.channel_id}.V"
+        self._id_col = f"{drain.channel_id}.I"
+
         self.live_plot.clear()
         self.live_plot.set_keys(
             x_key=f"{gate.channel_id}.V",
@@ -156,19 +194,37 @@ class MainWindow(QMainWindow):
         n = len(result.raw_data)
         self.statusBar().showMessage(self.tr("Sweep done: {0} points").format(n))
 
-        # MVP:顯示 metadata 摘要,Phase 3 加 Vth 萃取後會顯示 extracted params
         self.results_table.setRowCount(0)
-        rows = [
-            (self.tr("Recipe"), result.recipe_id),
-            (self.tr("Instrument"), result.instrument_idn),
-            (self.tr("Timestamp"), result.timestamp.isoformat(timespec="seconds")),
-            (self.tr("Points"), str(n)),
+
+        # === 1) 自動萃取 (Phase 3:Vth / gm_max / SS / Ion-Ioff / Idsat) ===
+        try:
+            extracted = default_idvg_extractions(
+                result.raw_data, self._vgs_col, self._id_col
+            )
+        except Exception:
+            extracted = {}
+
+        for label, value in extracted.items():
+            name, unit = _split_unit(label)
+            row = self.results_table.rowCount()
+            self.results_table.insertRow(row)
+            self.results_table.setItem(row, 0, QTableWidgetItem(name))
+            self.results_table.setItem(row, 1, QTableWidgetItem(_fmt_value(value)))
+            self.results_table.setItem(row, 2, QTableWidgetItem(unit))
+
+        # === 2) Metadata 摘要 (放在萃取結果下方) ===
+        meta_rows = [
+            (self.tr("Recipe"), result.recipe_id, ""),
+            (self.tr("Instrument"), result.instrument_idn, ""),
+            (self.tr("Timestamp"), result.timestamp.isoformat(timespec="seconds"), ""),
+            (self.tr("Points"), str(n), ""),
         ]
-        for k, v in rows:
+        for k, v, u in meta_rows:
             r = self.results_table.rowCount()
             self.results_table.insertRow(r)
             self.results_table.setItem(r, 0, QTableWidgetItem(k))
             self.results_table.setItem(r, 1, QTableWidgetItem(str(v)))
+            self.results_table.setItem(r, 2, QTableWidgetItem(u))
 
     def _on_sweep_error(self, msg: str) -> None:
         self.test_panel.set_running(False)

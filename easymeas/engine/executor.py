@@ -9,6 +9,8 @@ from datetime import datetime
 from typing import Optional, Sequence
 
 from ..drivers.base import Instrument, SpotSetup, SweepPointCallback, SweepSetup
+from .extraction import run_extractions
+from .recipe import Recipe, recipe_to_sweep, rename_smu_to_role
 from .result import MeasurementResult
 
 
@@ -44,4 +46,46 @@ def run_sweep(
         timestamp=datetime.now(),
         raw_data=raw.data,
         metadata={"driver_notes": raw.notes},
+    )
+
+
+def run_recipe(
+    instrument: Instrument,
+    recipe: Recipe,
+    on_point: Optional[SweepPointCallback] = None,
+    role_to_smu: Optional[dict[str, str]] = None,
+) -> MeasurementResult:
+    """執行 recipe — 跑 sweep + 自動萃取參數。"""
+    sweep, constants, used_mapping = recipe_to_sweep(recipe, role_to_smu)
+
+    # capability 預檢 (依 recipe 要求)
+    caps = instrument.capabilities()
+    if caps.smu_channels < recipe.required_capabilities.smu_channels:
+        raise RuntimeError(
+            f"儀器 {caps.model} 只有 {caps.smu_channels} 個 SMU,"
+            f"recipe '{recipe.recipe_id}' 需要 "
+            f"{recipe.required_capabilities.smu_channels} 個。"
+        )
+    if recipe.required_capabilities.supports_log_sweep and not caps.supports_log_sweep:
+        raise RuntimeError(
+            f"儀器 {caps.model} 不支援 log sweep,但 recipe '{recipe.recipe_id}' 要求。"
+        )
+
+    raw = instrument.run_sweep(sweep, constants=constants, on_point=on_point)
+    # 把 raw_data 的 SMU1.V 改名為 gate.V,讓 extraction 用 role-based 欄位
+    df = rename_smu_to_role(raw.data, used_mapping)
+
+    extracted = run_extractions(recipe.extraction, df) if recipe.extraction else {}
+
+    return MeasurementResult(
+        recipe_id=recipe.recipe_id,
+        instrument_idn=instrument.identify(),
+        timestamp=datetime.now(),
+        raw_data=df,
+        extracted=extracted,
+        metadata={
+            "driver_notes": raw.notes,
+            "role_mapping": used_mapping,
+            "display_name": recipe.display_name,
+        },
     )

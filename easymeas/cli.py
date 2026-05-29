@@ -53,6 +53,55 @@ def cmd_gui(args: argparse.Namespace) -> None:
     raise SystemExit(run_app(language=args.language))
 
 
+def cmd_list_recipes(args: argparse.Namespace) -> None:
+    """列出內建 recipe library。"""
+    from .engine.recipe import list_builtin_recipes
+    recipes = list_builtin_recipes()
+    if not recipes:
+        print("(no recipes found)")
+        return
+    print("內建 recipe:")
+    for r in recipes:
+        print(f"  {r}")
+
+
+def cmd_run_recipe(args: argparse.Namespace) -> None:
+    """跑一個 recipe (含自動萃取)。"""
+    from .engine.executor import run_recipe
+    from .engine.recipe import load_recipe
+
+    if args.driver not in list_drivers():
+        print(f"錯誤:未知 driver '{args.driver}'。已註冊: {list_drivers()}",
+              file=sys.stderr)
+        sys.exit(2)
+
+    recipe = load_recipe(args.recipe)
+    driver = create_driver(args.driver)
+    driver.connect(args.resource)
+    print(f"已連線: {driver.identify()}")
+    print(f"執行 recipe: {recipe.recipe_id}")
+    if recipe.display_name:
+        zh = recipe.display_name.get("zh_TW") or recipe.display_name.get("en", "")
+        if zh:
+            print(f"  ({zh})")
+
+    result = run_recipe(driver, recipe)
+    print(f"sweep 完成 — {len(result.raw_data)} 點")
+
+    if result.extracted:
+        print()
+        print("=== 萃取參數 ===")
+        for k, v in result.extracted.items():
+            print(f"  {k}: {v}")
+
+    if args.output:
+        out_path = Path(args.output)
+        result.to_csv(out_path)
+        print(f"已存檔: {out_path.resolve()}")
+
+    driver.disconnect()
+
+
 def cmd_sweep(args: argparse.Namespace) -> None:
     if args.driver not in list_drivers():
         print(f"錯誤:未知 driver '{args.driver}'。已註冊: {list_drivers()}",
@@ -129,6 +178,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="UI 介面語言",
     )
     p_gui.set_defaults(func=cmd_gui)
+
+    p_lr = sub.add_parser("list-recipes", help="列出內建 recipe")
+    p_lr.set_defaults(func=cmd_list_recipes)
+
+    p_rr = sub.add_parser("run", help="跑一個 recipe (含自動萃取)")
+    p_rr.add_argument("--recipe", required=True,
+                      help="Recipe id (e.g. 'application.vth_max_gm') 或 yaml 檔路徑")
+    p_rr.add_argument("--driver", required=True, help="儀器型號 (MOCK / B1500A)")
+    p_rr.add_argument("--resource", default="MOCK::FAKE",
+                      help="VISA resource string")
+    p_rr.add_argument("-o", "--output", default=None,
+                      help="CSV 輸出路徑 (可省略)")
+    p_rr.set_defaults(func=cmd_run_recipe)
 
     return p
 
